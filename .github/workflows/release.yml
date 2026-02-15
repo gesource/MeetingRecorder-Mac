@@ -1,0 +1,55 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build archive
+        run: |
+          xcodebuild archive \
+            -scheme MeetingRecorder \
+            -destination 'generic/platform=macOS' \
+            -archivePath "$RUNNER_TEMP/MeetingRecorder.xcarchive" \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Create DMG
+        run: |
+          APP_PATH="$RUNNER_TEMP/MeetingRecorder.xcarchive/Products/Applications/MeetingRecorder.app"
+          hdiutil create \
+            -volname "MeetingRecorder" \
+            -srcfolder "$APP_PATH" \
+            -ov -format UDZO \
+            "$RUNNER_TEMP/MeetingRecorder.dmg"
+
+      - name: Create ZIP
+        run: |
+          APP_PATH="$RUNNER_TEMP/MeetingRecorder.xcarchive/Products/Applications/MeetingRecorder.app"
+          cd "$RUNNER_TEMP/MeetingRecorder.xcarchive/Products/Applications"
+          zip -r "$RUNNER_TEMP/MeetingRecorder.zip" MeetingRecorder.app
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            ${{ runner.temp }}/MeetingRecorder.dmg
+            ${{ runner.temp }}/MeetingRecorder.zip
